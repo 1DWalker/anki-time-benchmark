@@ -964,12 +964,23 @@ def _predict_fsrs_dsr_grade_nn(
     return np.array(pred, dtype=float)
 
 
+def lagging_mean(x):
+    x = np.asarray(x, dtype=float)
+    csum = np.cumsum(x)
+    out = np.empty_like(x, dtype=float)
+    out[0] = 0.0
+    out[1:] = csum[:-1] / np.arange(1, len(x))
+    return out
+
 def _compute_metrics(y_true: np.ndarray, y_pred: np.ndarray) -> dict:
+    baseline = lagging_mean(y_true)
     mae = float(mean_absolute_error(y_true, y_pred))
+    rae = mae / mean_absolute_error(y_true, baseline)
     rmse = float(root_mean_squared_error(y_true, y_pred))
+    rrse = rmse / root_mean_squared_error(y_true, baseline)
     mask = y_true > 0
     mape = float(np.mean(np.abs((y_true[mask] - y_pred[mask]) / y_true[mask])) * 100.0) if mask.any() else None
-    return {"MAE": round(mae, 6), "RMSE": round(rmse, 6), "MAPE": None if mape is None else round(mape, 6)}
+    return {"RAE": round(rae, 6), "MAE": round(mae, 6), "RRSE": round(rrse, 6), "RMSE": round(rmse, 6), "MAPE": None if mape is None else round(mape, 6)}
 
 
 def evaluate(

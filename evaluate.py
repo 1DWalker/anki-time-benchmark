@@ -150,17 +150,22 @@ def load_method_user_metrics(
         m = r.get("metrics", {})
         if user is None:
             continue
-        if "MAE" not in m or "RMSE" not in m or "MAPE" not in m:
+
+        required = ["RAE", "MAE", "RRSE", "RMSE", "MAPE"]
+        if any(k not in m for k in required):
             continue
-        if m["MAE"] is None or m["RMSE"] is None or m["MAPE"] is None:
+        if any(m[k] is None for k in required if k != "MAPE"):
             continue
 
         out[str(user)] = {
+            "RAE": float(m["RAE"]),
             "MAE": float(m["MAE"]),
+            "RRSE": float(m["RRSE"]),
             "RMSE": float(m["RMSE"]),
-            "MAPE": float(m["MAPE"]),
+            "MAPE": None if m["MAPE"] is None else float(m["MAPE"]),
             "size": int(r.get("size", 0)),
         }
+
     return out
 
 
@@ -196,6 +201,8 @@ def fmt_mean_ci(mean: Optional[float], ci: Optional[float], suffix: str = "") ->
         return f"{m}±{c} s"
     if suffix == "%":
         return f"{m}%±{c}%"
+    if suffix == "":
+        return f"{m}±{c}"
     raise Exception("Unknown suffix")
 
 
@@ -264,15 +271,19 @@ def print_table_for_suffix(
     for method, user_map in method_user_data.items():
         metrics_list = [user_map[u] for u in common_users]
 
+        rae_mean, rae_ci = _metric_mean_ci(metrics_list, "RAE", weight_by)
         mae_mean, mae_ci = _metric_mean_ci(metrics_list, "MAE", weight_by)
+        rrse_mean, rrse_ci = _metric_mean_ci(metrics_list, "RRSE", weight_by)
         rmse_mean, rmse_ci = _metric_mean_ci(metrics_list, "RMSE", weight_by)
         mape_mean, mape_ci = _metric_mean_ci(metrics_list, "MAPE", weight_by)
 
         rows.append(
             (
                 method,
-                float("inf") if rmse_mean is None else rmse_mean,
+                float("inf") if rrse_mean is None else rrse_mean,
+                fmt_mean_ci(rrse_mean, rrse_ci, ""),
                 fmt_mean_ci(rmse_mean, rmse_ci, "s"),
+                fmt_mean_ci(rae_mean, rae_ci, ""),
                 fmt_mean_ci(mae_mean, mae_ci, "s"),
                 fmt_mean_ci(mape_mean, mape_ci, "%"),
             )
@@ -280,11 +291,10 @@ def print_table_for_suffix(
 
     rows.sort(key=lambda x: x[1])
 
-    print("| Method | RMSE | MAE | MAPE |")
-    print("| --- | --- | --- | --- |")
-    for method, _, rmse, mae, mape in rows:
-        print(f"| {method} | {rmse} | {mae} | {mape} |")
-
+    print("| Method | RRSE | RMSE | RAE | MAE | MAPE |")
+    print("| --- | --- | --- | --- | --- | --- |")
+    for method, _, rrse, rmse, rae, mae, mape in rows:
+        print(f"| {method} | {rrse} | {rmse} | {rae} | {mae} | {mape} |")
 
 def main() -> None:
     parser = argparse.ArgumentParser()
